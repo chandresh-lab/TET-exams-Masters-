@@ -1,0 +1,579 @@
+{
+  "entities": {
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "User profile information for registered candidates and administrators",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "description": "Authentication unique user identifier" },
+        "fullName": { "type": "string", "description": "Candidate full name in English/Hindi", "maxLength": 100 },
+        "fatherName": { "type": "string", "description": "Father's or guardian's full name", "maxLength": 100 },
+        "email": { "type": "string", "description": "Candidate email address", "maxLength": 120 },
+        "mobile": { "type": "string", "description": "Mobile number with country code", "maxLength": 15 },
+        "dob": { "type": "string", "description": "Date of birth YYYY-MM-DD", "maxLength": 10 },
+        "gender": { "type": "string", "description": "Candidate gender", "enum": ["Male", "Female", "Other"] },
+        "category": { "type": "string", "description": "Reservation category", "enum": ["General", "OBC", "SC", "ST"] },
+        "state": { "type": "string", "description": "State or Union Territory", "maxLength": 60 },
+        "district": { "type": "string", "description": "District or city in state", "maxLength": 60 },
+        "pincode": { "type": "string", "description": "6-digit Indian postal PIN code", "maxLength": 10 },
+        "address": { "type": "string", "description": "Correspondence address or locality", "maxLength": 240 },
+        "qualification": { "type": "string", "description": "Teaching qualification", "enum": ["B.Ed", "D.El.Ed", "B.T.C", "Other"] },
+        "qualificationStatus": { "type": "string", "description": "Qualification completion status", "enum": ["Passed", "Appearing"] },
+        "passingYear": { "type": "string", "description": "Year of passing or expected completion", "maxLength": 10 },
+        "institution": { "type": "string", "description": "College, University, or DIET institution name", "maxLength": 120 },
+        "targetExam": { "type": "string", "description": "Primary target teaching exam", "enum": ["UPTET", "CTET", "SUPER_TET_PRT", "SUPER_TET_JUNIOR", "TGT", "PGT"] },
+        "targetPaper": { "type": "string", "description": "Target paper level", "enum": ["Paper 1", "Paper 2", "Both"] },
+        "studyMedium": { "type": "string", "description": "Preferred study language medium", "enum": ["Hindi", "English", "Bilingual"] },
+        "photoUrl": { "type": "string", "description": "Avatar URL or compressed JPEG data URI", "maxLength": 65536 },
+        "role": { "type": "string", "description": "System role", "enum": ["candidate", "admin"] },
+        "plan": { "type": "string", "description": "Membership plan", "enum": ["free", "pro"] },
+        "planId": { "type": "string", "description": "Assigned PRO plan tier ID (e.g. sprint, annual, lifetime)", "maxLength": 40 },
+        "planTitle": { "type": "string", "description": "Assigned PRO plan display title", "maxLength": 100 },
+        "planAssignedAt": { "type": "string", "description": "ISO timestamp when PRO plan was assigned by admin", "maxLength": 64 },
+        "twoFactorEnabled": { "type": "boolean", "description": "Whether 2FA verification is enabled" },
+        "contactPreferences": {
+          "type": "object",
+          "description": "User communication and alert preferences",
+          "properties": {
+            "emailUpdates": { "type": "boolean" },
+            "smsAlerts": { "type": "boolean" },
+            "whatsappAlerts": { "type": "boolean" },
+            "pushNotifications": { "type": "boolean" },
+            "preferredChannel": { "type": "string", "enum": ["email", "sms", "whatsapp"] }
+          }
+        },
+        "deviceName": { "type": "string", "description": "Detected device name and browser/OS", "maxLength": 160 },
+        "installedApp": { "type": "string", "description": "Installed application name or package ID", "maxLength": 160 },
+        "appVersion": { "type": "string", "description": "Installed app version string", "maxLength": 40 },
+        "platform": { "type": "string", "description": "Client platform (Android APK, PWA, Web)", "maxLength": 60 },
+        "installationDate": { "type": "string", "description": "ISO timestamp of app installation", "maxLength": 64 },
+        "lastLoginAt": { "type": "string", "description": "ISO timestamp of most recent login", "maxLength": 64 },
+        "loginCount": { "type": "number", "description": "Total authenticated sessions count" },
+        "passwordStatus": { "type": "string", "description": "Current credential status managed by admin/user", "enum": ["active", "reset_required", "removed"] },
+        "passwordUpdatedAt": { "type": "string", "description": "ISO timestamp of last password change, reset, or removal", "maxLength": 64 },
+        "passwordUpdatedBy": { "type": "string", "description": "Email or UID of actor who updated or reset the password", "maxLength": 120 },
+        "createdAt": { "type": "string", "description": "Timestamp ISO string of registration" },
+        "updatedAt": { "type": "string", "description": "Timestamp ISO string of profile update" }
+      },
+      "required": ["uid", "fullName", "email", "mobile", "role"]
+    },
+    "Question": {
+      "title": "Question",
+      "description": "Bilingual MCQ question item for UPTET, CTET, Super TET Primary/Junior, TGT, and PGT mock tests",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "description": "Unique question identifier" },
+        "exam": { "type": "string", "description": "Exam type", "enum": ["UPTET", "CTET", "SUPER_TET_PRT", "SUPER_TET_JUNIOR", "TGT", "PGT"] },
+        "year": { "type": "number", "description": "Year between 2010 and 2030" },
+        "paper": { "type": "string", "description": "Paper level", "enum": ["Paper 1", "Paper 2"] },
+        "subject": { "type": "string", "description": "Subject category code" },
+        "questionHi": { "type": "string", "description": "Question statement in Hindi", "maxLength": 2000 },
+        "questionEn": { "type": "string", "description": "Question statement in English", "maxLength": 2000 },
+        "optionsHi": { "type": "array", "description": "Four options in Hindi" },
+        "optionsEn": { "type": "array", "description": "Four options in English" },
+        "correctOptionIndex": { "type": "number", "description": "Zero-indexed correct option (0-3)" },
+        "explanationHi": { "type": "string", "description": "Detailed answer explanation in Hindi", "maxLength": 2500 },
+        "explanationEn": { "type": "string", "description": "Detailed answer explanation in English", "maxLength": 2500 },
+        "difficulty": { "type": "string", "description": "Question difficulty level", "enum": ["easy", "medium", "hard"] },
+        "createdBy": { "type": "string", "description": "Admin UID who created or edited this question" },
+        "createdAt": { "type": "string", "description": "Creation timestamp" }
+      },
+      "required": ["exam", "year", "paper", "subject", "questionHi", "questionEn", "correctOptionIndex"]
+    },
+    "ScoreCard": {
+      "title": "ScoreCard",
+      "description": "Completed test score card record with marks, percentage, and qualification status",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "description": "Unique score record ID" },
+        "userId": { "type": "string", "description": "Candidate UID" },
+        "candidateName": { "type": "string", "description": "Name of candidate" },
+        "photoUrl": { "type": "string", "description": "Photo URL of candidate" },
+        "exam": { "type": "string", "description": "Exam name" },
+        "year": { "type": "number", "description": "Exam year" },
+        "paper": { "type": "string", "description": "Paper level" },
+        "subject": { "type": "string", "description": "Subject or Full Paper" },
+        "totalQuestions": { "type": "number", "description": "Total question count" },
+        "attempted": { "type": "number", "description": "Attempted count" },
+        "correct": { "type": "number", "description": "Correct answers count" },
+        "wrong": { "type": "number", "description": "Wrong answers count" },
+        "skipped": { "type": "number", "description": "Skipped answers count" },
+        "marks": { "type": "number", "description": "Marks obtained" },
+        "percentage": { "type": "number", "description": "Percentage score" },
+        "result": { "type": "string", "description": "Qualification result", "enum": ["QUALIFIED", "NOT_QUALIFIED"] },
+        "certificateId": { "type": "string", "description": "Unique certificate verification ID" },
+        "createdAt": { "type": "string", "description": "Timestamp of test completion" }
+      },
+      "required": ["userId", "candidateName", "exam", "year", "paper", "totalQuestions", "correct", "result", "certificateId"]
+    },
+    "AdminRecord": {
+      "title": "AdminRecord",
+      "description": "Security record for admin privilege verification",
+      "type": "object",
+      "properties": {
+        "email": { "type": "string", "description": "Admin email address" },
+        "grantedAt": { "type": "string", "description": "Timestamp privilege granted" }
+      },
+      "required": ["email"]
+    },
+    "TelemetryRecord": {
+      "title": "TelemetryRecord",
+      "description": "User performance and activity telemetry logs",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "description": "Unique telemetry event identifier" },
+        "userId": { "type": "string", "description": "User identifier" },
+        "eventType": { "type": "string", "description": "Telemetry event category" },
+        "timestamp": { "type": "string", "description": "ISO timestamp of event" },
+        "exam": { "type": "string", "description": "Exam associated with event" },
+        "accuracy": { "type": "number", "description": "Accuracy metric" }
+      },
+      "required": ["userId", "eventType", "timestamp"]
+    },
+    "PaymentRecord": {
+      "title": "PaymentRecord",
+      "description": "Payment and subscription upgrade authentication records",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "description": "Unique payment record ID" },
+        "userId": { "type": "string", "description": "Candidate user identifier" },
+        "userEmail": { "type": "string", "description": "Candidate email address" },
+        "userName": { "type": "string", "description": "Candidate full name" },
+        "plan": { "type": "string", "description": "Selected membership plan", "enum": ["free", "pro"] },
+        "planId": { "type": "string", "description": "Selected plan tier identifier", "maxLength": 40 },
+        "amount": { "type": "number", "description": "Amount paid in INR" },
+        "paymentMethod": { "type": "string", "description": "Payment channel used", "enum": ["upi", "card_bank"] },
+        "transactionId": { "type": "string", "description": "UPI UTR or bank transaction reference number", "maxLength": 64 },
+        "upiId": { "type": "string", "description": "Receiver UPI ID" },
+        "bankAccount": { "type": "string", "description": "Receiver bank account number" },
+        "ifsc": { "type": "string", "description": "Receiver bank IFSC code" },
+        "bankName": { "type": "string", "description": "Receiver bank name" },
+        "branch": { "type": "string", "description": "Bank branch location" },
+        "status": { "type": "string", "description": "Verification status", "enum": ["authenticated", "pending", "failed"] },
+        "verifiedAt": { "type": "string", "description": "Timestamp of verification" },
+        "createdAt": { "type": "string", "description": "Timestamp of payment submission" }
+      },
+      "required": ["userId", "transactionId", "plan", "amount", "paymentMethod", "status", "createdAt"]
+    },
+    "PaymentSettings": {
+      "title": "PaymentSettings",
+      "description": "Admin-configurable UPI ID, Bank Account, Payment Channel toggles, and PRO Membership plan pricing",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "description": "Configuration document identifier", "maxLength": 40, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "merchantName": { "type": "string", "description": "Payee display name for UPI QR", "maxLength": 80 },
+        "upiId": { "type": "string", "description": "Admin verified merchant UPI VPA", "maxLength": 120 },
+        "accountHolderName": { "type": "string", "description": "Bank account beneficiary name", "maxLength": 100 },
+        "bankAccount": { "type": "string", "description": "Bank account number", "maxLength": 40 },
+        "ifsc": { "type": "string", "description": "Bank IFSC code", "maxLength": 20 },
+        "bankName": { "type": "string", "description": "Bank institution name", "maxLength": 100 },
+        "branch": { "type": "string", "description": "Bank branch name", "maxLength": 80 },
+        "supportEmail": { "type": "string", "description": "Support contact email shown on receipts and QR cards", "maxLength": 120 },
+        "enableUpi": { "type": "boolean", "description": "Whether UPI QR and app payment channel is enabled" },
+        "enableBankTransfer": { "type": "boolean", "description": "Whether Bank IMPS/NEFT transfer channel is enabled" },
+        "plans": { "type": "array", "description": "Configured PRO membership pricing tiers" },
+        "updatedAt": { "type": "string", "description": "ISO timestamp of last settings update", "maxLength": 64 },
+        "updatedBy": { "type": "string", "description": "Admin email who updated payment settings", "maxLength": 120 }
+      },
+      "required": ["id", "merchantName", "upiId", "accountHolderName", "bankAccount", "ifsc", "bankName", "branch", "supportEmail", "enableUpi", "enableBankTransfer", "plans", "updatedAt"]
+    },
+    "NotificationRecord": {
+      "title": "NotificationRecord",
+      "description": "Daily study reminders, new mock test notifications, streak alerts, and official government job broadcasts",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "description": "Unique notification identifier" },
+        "titleHi": { "type": "string", "description": "Notification title in Hindi", "maxLength": 200 },
+        "titleEn": { "type": "string", "description": "Notification title in English", "maxLength": 200 },
+        "messageHi": { "type": "string", "description": "Notification message text in Hindi", "maxLength": 1000 },
+        "messageEn": { "type": "string", "description": "Notification message text in English", "maxLength": 1000 },
+        "type": { "type": "string", "description": "Notification category", "enum": ["daily_reminder", "new_mock_test", "exam_alert", "streak_alert", "govt_job"] },
+        "targetAudience": { "type": "string", "description": "Target audience group", "enum": ["all", "candidates", "pro"] },
+        "actionUrl": { "type": "string", "description": "Target link or route", "maxLength": 512 },
+        "organization": { "type": "string", "description": "Recruiting board or ministry name", "maxLength": 160 },
+        "postName": { "type": "string", "description": "Exact post or recruitment designation name", "maxLength": 180 },
+        "state": { "type": "string", "description": "State name or All India (Central) jurisdiction", "maxLength": 80 },
+        "jobScope": { "type": "string", "description": "Government tier", "enum": ["Central Govt", "State Govt"] },
+        "applyUrl": { "type": "string", "description": "Direct official portal application URL", "maxLength": 512 },
+        "pdfUrl": { "type": "string", "description": "Official notification PDF or circular download URL", "maxLength": 512 },
+        "notificationReleaseDate": { "type": "string", "description": "Notification release date YYYY-MM-DD or display label", "maxLength": 40 },
+        "applicationStartDate": { "type": "string", "description": "Application start date", "maxLength": 80 },
+        "lastDate": { "type": "string", "description": "Application last date or closing window", "maxLength": 80 },
+        "lastDateIso": { "type": "string", "description": "Normalized ISO YYYY-MM-DD application deadline for filtering", "maxLength": 20 },
+        "examDate": { "type": "string", "description": "Examination date or schedule", "maxLength": 80 },
+        "resultDate": { "type": "string", "description": "Result declaration date or status", "maxLength": 80 },
+        "vacancies": { "type": "string", "description": "Number of vacancies or post count summary", "maxLength": 120 },
+        "portalSource": { "type": "string", "description": "Official portal domain or source label", "maxLength": 120 },
+        "qualification": { "type": "string", "description": "Required eligibility summary", "maxLength": 180 },
+        "createdBy": { "type": "string", "description": "Admin email who created this broadcast", "maxLength": 120 },
+        "timestamp": { "type": "string", "description": "ISO timestamp of notification dispatch" }
+      },
+      "required": ["titleHi", "titleEn", "messageHi", "messageEn", "type", "timestamp"]
+    },
+    "FCMTokenRecord": {
+      "title": "FCMTokenRecord",
+      "description": "Registered device FCM token for push notifications and study alerts",
+      "type": "object",
+      "properties": {
+        "token": { "type": "string", "description": "FCM registration token", "maxLength": 512 },
+        "userId": { "type": "string", "description": "Candidate UID or anonymous", "maxLength": 128 },
+        "platform": { "type": "string", "description": "Client platform", "enum": ["web", "android"] },
+        "registeredAt": { "type": "string", "description": "Registration ISO timestamp" },
+        "active": { "type": "boolean", "description": "Token active status" }
+      },
+      "required": ["token", "userId", "registeredAt"]
+    },
+    "BookmarkedQuestion": {
+      "title": "BookmarkedQuestion",
+      "description": "Individual quiz questions bookmarked by candidates for saved review in their profile",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "description": "Deterministic bookmark record identifier", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "userId": { "type": "string", "description": "Owner candidate UID", "maxLength": 128 },
+        "questionId": { "type": "string", "description": "Referenced question ID", "maxLength": 128 },
+        "exam": { "type": "string", "description": "Exam type", "enum": ["UPTET", "CTET", "SUPER_TET_PRT", "SUPER_TET_JUNIOR", "TGT", "PGT"] },
+        "year": { "type": "number", "description": "Exam year" },
+        "paper": { "type": "string", "description": "Paper level", "enum": ["Paper 1", "Paper 2"] },
+        "subject": { "type": "string", "description": "Subject code", "maxLength": 40 },
+        "difficulty": { "type": "string", "description": "Question difficulty level", "enum": ["easy", "medium", "hard"] },
+        "questionHi": { "type": "string", "description": "Question text in Hindi", "maxLength": 2000 },
+        "questionEn": { "type": "string", "description": "Question text in English", "maxLength": 2000 },
+        "optionsHi": { "type": "array", "description": "Four options in Hindi" },
+        "optionsEn": { "type": "array", "description": "Four options in English" },
+        "correctOptionIndex": { "type": "number", "description": "Correct option index (0-3)" },
+        "explanationHi": { "type": "string", "description": "Explanation in Hindi", "maxLength": 2500 },
+        "explanationEn": { "type": "string", "description": "Explanation in English", "maxLength": 2500 },
+        "bookmarkedAt": { "type": "string", "description": "ISO timestamp when question was bookmarked", "maxLength": 64 }
+      },
+      "required": [
+        "id",
+        "userId",
+        "questionId",
+        "exam",
+        "year",
+        "paper",
+        "subject",
+        "questionHi",
+        "questionEn",
+        "optionsHi",
+        "optionsEn",
+        "correctOptionIndex",
+        "explanationHi",
+        "explanationEn",
+        "bookmarkedAt"
+      ]
+    },
+    "UniqueIdentity": {
+      "title": "UniqueIdentity",
+      "description": "Non-PII cryptographic SHA-256 uniqueness lock for registered email IDs and mobile numbers",
+      "type": "object",
+      "properties": {
+        "kind": { "type": "string", "description": "Identifier type", "enum": ["email", "mobile"] },
+        "uid": { "type": "string", "description": "Owner candidate or admin UID", "maxLength": 128 },
+        "createdAt": { "type": "string", "description": "ISO timestamp when identity lock was created", "maxLength": 64 }
+      },
+      "required": ["kind", "uid", "createdAt"]
+    },
+    "LeaderboardEntry": {
+      "title": "LeaderboardEntry",
+      "description": "Non-PII aggregated weekly and monthly global leaderboard entry for candidates based on quiz performance",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "description": "Deterministic entry identifier", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "userId": { "type": "string", "description": "Owner candidate UID", "maxLength": 128 },
+        "displayName": { "type": "string", "description": "Public display name", "maxLength": 80 },
+        "photoUrl": { "type": "string", "description": "Safe avatar URL (non-base64)", "maxLength": 1024 },
+        "district": { "type": "string", "description": "City or district label", "maxLength": 60 },
+        "qualification": { "type": "string", "description": "Teaching qualification", "enum": ["B.Ed", "D.El.Ed", "B.T.C", "Other"] },
+        "periodType": { "type": "string", "description": "Leaderboard window", "enum": ["weekly", "monthly"] },
+        "periodKey": { "type": "string", "description": "ISO week (YYYY-Www) or calendar month (YYYY-MM)", "maxLength": 20 },
+        "exam": { "type": "string", "description": "Exam filter scope", "enum": ["ALL", "UPTET", "CTET", "SUPER_TET_PRT", "SUPER_TET_JUNIOR", "TGT", "PGT"] },
+        "totalMarks": { "type": "number", "description": "Sum of marks scored during period" },
+        "totalQuestions": { "type": "number", "description": "Sum of total questions attempted across tests in period" },
+        "testsCompleted": { "type": "number", "description": "Total completed tests in period" },
+        "qualifiedCount": { "type": "number", "description": "Total qualified tests in period" },
+        "bestPercentage": { "type": "number", "description": "Highest percentage achieved in period (0-100)" },
+        "avgPercentage": { "type": "number", "description": "Mean percentage across tests in period (0-100)" },
+        "scorePoints": { "type": "number", "description": "Weighted leaderboard ranking points" },
+        "updatedAt": { "type": "string", "description": "ISO timestamp of last score aggregation", "maxLength": 64 }
+      },
+      "required": [
+        "id",
+        "userId",
+        "displayName",
+        "periodType",
+        "periodKey",
+        "exam",
+        "totalMarks",
+        "totalQuestions",
+        "testsCompleted",
+        "qualifiedCount",
+        "bestPercentage",
+        "avgPercentage",
+        "scorePoints",
+        "updatedAt"
+      ]
+    },
+    "MistakeRecord": {
+      "title": "MistakeRecord",
+      "description": "Cross-device synced Mistake Notebook entry recording wrongly answered questions for targeted revision",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "description": "Deterministic mistake record identifier", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "userId": { "type": "string", "description": "Owner candidate UID", "maxLength": 128 },
+        "questionId": { "type": "string", "description": "Referenced question ID", "maxLength": 128 },
+        "exam": { "type": "string", "description": "Exam type", "enum": ["UPTET", "CTET", "SUPER_TET_PRT", "SUPER_TET_JUNIOR", "TGT", "PGT"] },
+        "year": { "type": "number", "description": "Exam year" },
+        "paper": { "type": "string", "description": "Paper level", "enum": ["Paper 1", "Paper 2"] },
+        "subject": { "type": "string", "description": "Subject code", "maxLength": 40 },
+        "difficulty": { "type": "string", "description": "Question difficulty level", "enum": ["easy", "medium", "hard"] },
+        "questionHi": { "type": "string", "description": "Question text in Hindi", "maxLength": 2000 },
+        "questionEn": { "type": "string", "description": "Question text in English", "maxLength": 2000 },
+        "optionsHi": { "type": "array", "description": "Four options in Hindi" },
+        "optionsEn": { "type": "array", "description": "Four options in English" },
+        "correctOptionIndex": { "type": "number", "description": "Correct option index (0-3)" },
+        "selectedOptionIndex": { "type": "number", "description": "Last chosen wrong option index (0-3)" },
+        "explanationHi": { "type": "string", "description": "Explanation in Hindi", "maxLength": 2500 },
+        "explanationEn": { "type": "string", "description": "Explanation in English", "maxLength": 2500 },
+        "bookmarkedAt": { "type": "string", "description": "ISO timestamp when mistake entry was first logged", "maxLength": 64 },
+        "wrongCount": { "type": "number", "description": "Total number of times answered incorrectly" },
+        "lastMissedAt": { "type": "string", "description": "ISO timestamp of most recent incorrect attempt", "maxLength": 64 }
+      },
+      "required": [
+        "id",
+        "userId",
+        "questionId",
+        "exam",
+        "year",
+        "paper",
+        "subject",
+        "questionHi",
+        "questionEn",
+        "optionsHi",
+        "optionsEn",
+        "correctOptionIndex",
+        "explanationHi",
+        "explanationEn",
+        "bookmarkedAt",
+        "wrongCount",
+        "lastMissedAt"
+      ]
+    },
+    "AuthorizedTicketStaff": {
+      "title": "AuthorizedTicketStaff",
+      "description": "Admin-authorized support personnel permitted to access, edit, update, and answer support tickets",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "description": "Unique UID of the authorized person", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "email": { "type": "string", "description": "Registered email address", "maxLength": 120 },
+        "mobile": { "type": "string", "description": "Registered mobile number", "maxLength": 20 },
+        "fullName": { "type": "string", "description": "Full display name", "maxLength": 100 },
+        "designation": { "type": "string", "description": "Support role or designation", "maxLength": 80 },
+        "canAccessAll": { "type": "boolean", "description": "Permitted to access all support tickets" },
+        "canEdit": { "type": "boolean", "description": "Permitted to edit/update ticket status and priority" },
+        "canAnswer": { "type": "boolean", "description": "Permitted to submit official answers and replies" },
+        "active": { "type": "boolean", "description": "Whether staff authorization is currently active" },
+        "grantedBy": { "type": "string", "description": "Admin identifier who granted access", "maxLength": 120 },
+        "grantedAt": { "type": "string", "description": "ISO timestamp when access was granted", "maxLength": 64 },
+        "updatedAt": { "type": "string", "description": "ISO timestamp of last update", "maxLength": 64 }
+      },
+      "required": ["uid", "email", "fullName", "designation", "canAccessAll", "canEdit", "canAnswer", "active", "grantedBy", "grantedAt", "updatedAt"]
+    },
+    "SupportTicket": {
+      "title": "SupportTicket",
+      "description": "Candidate support ticket record (strictly accessible, editable, updatable, and answerable by Admin & Authorized Staff only)",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "description": "Unique ticket document ID", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "ticketNumber": { "type": "string", "description": "Human-readable ticket reference code", "maxLength": 40 },
+        "userId": { "type": "string", "description": "Submitting user UID", "maxLength": 128 },
+        "requesterName": { "type": "string", "description": "Name of person raising ticket", "maxLength": 100 },
+        "requesterEmail": { "type": "string", "description": "Email of person raising ticket", "maxLength": 120 },
+        "requesterMobile": { "type": "string", "description": "Optional mobile number", "maxLength": 25 },
+        "subject": { "type": "string", "description": "Concise ticket subject", "maxLength": 160 },
+        "description": { "type": "string", "description": "Detailed ticket description", "maxLength": 4000 },
+        "category": { "type": "string", "enum": ["exam_doubt", "payment_pro", "technical_bug", "account_otp", "feedback", "other"] },
+        "priority": { "type": "string", "enum": ["low", "medium", "high", "urgent"] },
+        "userSelectedCategory": { "type": "string", "enum": ["exam_doubt", "payment_pro", "technical_bug", "account_otp", "feedback", "other"] },
+        "userSelectedPriority": { "type": "string", "enum": ["low", "medium", "high", "urgent"] },
+        "aiClassification": { "type": "object", "description": "Automated Gemini AI ticket categorization, urgency score, workflow queue, and recommended action" },
+        "aiClassificationStatus": { "type": "string", "enum": ["classified", "unavailable", "failed"] },
+        "aiClassificationError": { "type": "string", "maxLength": 300 },
+        "attachments": { "type": "array", "description": "Screenshots, images, and payment confirmation proofs attached by requester (max 4)" },
+        "paymentVerification": { "type": "object", "description": "Selected PRO plan and Admin one-time payment verification status/receipt" },
+        "status": { "type": "string", "enum": ["open", "in_progress", "waiting_user", "resolved", "closed"] },
+        "source": { "type": "string", "enum": ["ticket_portal", "contact_form"] },
+        "relatedExam": { "type": "string", "maxLength": 60 },
+        "assignedToUid": { "type": "string", "maxLength": 128 },
+        "assignedToName": { "type": "string", "maxLength": 100 },
+        "assignedToEmail": { "type": "string", "maxLength": 120 },
+        "resolutionSummary": { "type": "string", "maxLength": 2000 },
+        "officialAnswer": { "type": "string", "maxLength": 4000 },
+        "officialResources": { "type": "array", "description": "Latest supporting resource links attached by Admin or Authorized Staff" },
+        "lastNotificationStatus": { "type": "object", "description": "Summary of most recent automated email and push notification dispatch" },
+        "createdAt": { "type": "string", "maxLength": 64 },
+        "updatedAt": { "type": "string", "maxLength": 64 },
+        "resolvedAt": { "type": "string", "maxLength": 64 },
+        "lastRepliedBy": { "type": "string", "maxLength": 120 },
+        "lastRepliedAt": { "type": "string", "maxLength": 64 }
+      },
+      "required": ["id", "ticketNumber", "userId", "requesterName", "requesterEmail", "subject", "description", "category", "priority", "status", "source", "createdAt", "updatedAt"]
+    },
+    "TicketReply": {
+      "title": "TicketReply",
+      "description": "Official answer or internal staff note posted on a support ticket by Admin or Authorized Staff",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "ticketId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "authorUid": { "type": "string", "maxLength": 128 },
+        "authorName": { "type": "string", "maxLength": 100 },
+        "authorRole": { "type": "string", "enum": ["admin", "authorized_staff"] },
+        "authorDesignation": { "type": "string", "maxLength": 80 },
+        "message": { "type": "string", "maxLength": 4000 },
+        "isInternalNote": { "type": "boolean" },
+        "isAiAssisted": { "type": "boolean" },
+        "aiModel": { "type": "string", "maxLength": 64 },
+        "resources": { "type": "array", "description": "Supporting resource links attached to this response" },
+        "notificationDispatch": { "type": "object", "description": "Email and push notification dispatch receipt" },
+        "createdAt": { "type": "string", "maxLength": 64 }
+      },
+      "required": ["id", "ticketId", "authorUid", "authorName", "authorRole", "message", "isInternalNote", "createdAt"]
+    },
+    "UserNotificationRecord": {
+      "title": "UserNotificationRecord",
+      "description": "Owner-scoped ticket status and response push notification delivered exclusively to the ticket owner",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "userId": { "type": "string", "maxLength": 128 },
+        "type": { "type": "string", "enum": ["ticket_update"] },
+        "ticketId": { "type": "string", "maxLength": 128 },
+        "ticketNumber": { "type": "string", "maxLength": 40 },
+        "ticketStatus": { "type": "string", "enum": ["open", "in_progress", "waiting_user", "resolved", "closed"] },
+        "titleHi": { "type": "string", "maxLength": 200 },
+        "titleEn": { "type": "string", "maxLength": 200 },
+        "messageHi": { "type": "string", "maxLength": 1000 },
+        "messageEn": { "type": "string", "maxLength": 1000 },
+        "resources": { "type": "array", "description": "Attached supporting resource links" },
+        "actionUrl": { "type": "string", "maxLength": 512 },
+        "timestamp": { "type": "string", "maxLength": 64 },
+        "read": { "type": "boolean" }
+      },
+      "required": ["id", "userId", "type", "ticketId", "ticketNumber", "ticketStatus", "titleHi", "titleEn", "messageHi", "messageEn", "timestamp", "read"]
+    },
+    "YouTubeVideoRecord": {
+      "title": "YouTubeVideoRecord",
+      "description": "AI-generated educational video published or scheduled on the official @Aarav_IT_Solutions_officials YouTube channel and managed from Admin Console",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "youtubeVideoId": { "type": "string", "maxLength": 40 },
+        "youtubeUrl": { "type": "string", "maxLength": 300 },
+        "shortUrl": { "type": "string", "maxLength": 120 },
+        "channelId": { "type": "string", "maxLength": 80 },
+        "channelTitle": { "type": "string", "maxLength": 120 },
+        "title": { "type": "string", "maxLength": 100 },
+        "description": { "type": "string", "maxLength": 4500 },
+        "tags": { "type": "array", "description": "YouTube SEO tags list" },
+        "topic": { "type": "string", "maxLength": 40 },
+        "prompt": { "type": "string", "maxLength": 1000 },
+        "language": { "type": "string", "enum": ["hi", "en"] },
+        "aspectRatio": { "type": "string", "enum": ["16:9", "9:16"] },
+        "durationSec": { "type": "number" },
+        "visualStyle": { "type": "string", "enum": ["cartoon-teacher", "sketchbook", "diagram-pro"] },
+        "status": { "type": "string", "enum": ["published", "scheduled", "draft_ready", "failed"] },
+        "privacyStatus": { "type": "string", "enum": ["public", "unlisted", "private"] },
+        "isExampleVideo": { "type": "boolean" },
+        "isAutoDaily": { "type": "boolean" },
+        "scheduleDateKey": { "type": "string", "maxLength": 20 },
+        "slotIndex": { "type": "number" },
+        "scheduledSlotLabel": { "type": "string", "maxLength": 40 },
+        "thumbnailUrl": { "type": "string", "maxLength": 500 },
+        "viewCount": { "type": "number" },
+        "likeCount": { "type": "number" },
+        "errorMessage": { "type": "string", "maxLength": 400 },
+        "notes": { "type": "string", "maxLength": 1000 },
+        "publishedAt": { "type": "string", "maxLength": 64 },
+        "createdAt": { "type": "string", "maxLength": 64 },
+        "updatedAt": { "type": "string", "maxLength": 64 },
+        "createdBy": { "type": "string", "maxLength": 120 }
+      },
+      "required": ["id", "title", "topic", "language", "aspectRatio", "status", "privacyStatus", "createdAt", "updatedAt"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": "UserProfile",
+      "description": "Stores candidate and user profile data"
+    },
+    "/questions/{questionId}": {
+      "schema": "Question",
+      "description": "Stores bilingual exam questions curated for UPTET and CTET"
+    },
+    "/scoreCards/{scoreCardId}": {
+      "schema": "ScoreCard",
+      "description": "Stores completed test result certificates and score records"
+    },
+    "/admins/{adminUid}": {
+      "schema": "AdminRecord",
+      "description": "Designates verified administrators who possess full edit permissions"
+    },
+    "/telemetry/{telemetryId}": {
+      "schema": "TelemetryRecord",
+      "description": "Stores candidate progress and practice telemetry records"
+    },
+    "/payments/{paymentId}": {
+      "schema": "PaymentRecord",
+      "description": "Stores candidate subscription payment records, UPI UTR numbers, and bank verification data"
+    },
+    "/notifications/{notificationId}": {
+      "schema": "NotificationRecord",
+      "description": "Stores push notifications, study reminders, and new mock test alerts"
+    },
+    "/fcmTokens/{tokenId}": {
+      "schema": "FCMTokenRecord",
+      "description": "Stores device FCM push registration tokens"
+    },
+    "/bookmarks/{bookmarkId}": {
+      "schema": "BookmarkedQuestion",
+      "description": "Stores individual quiz questions bookmarked by candidates for later review"
+    },
+    "/mistakes/{mistakeId}": {
+      "schema": "MistakeRecord",
+      "description": "Stores cross-device synced Mistake Notebook entries for weak-question revision"
+    },
+    "/uniqueIdentities/{identityId}": {
+      "schema": "UniqueIdentity",
+      "description": "Stores non-PII SHA-256 identity locks preventing duplicate email and mobile registration"
+    },
+    "/appSettings/{settingId}": {
+      "schema": "PaymentSettings",
+      "description": "Stores admin-managed platform payment settings including UPI ID, bank account, and pricing tiers"
+    },
+    "/leaderboard/{entryId}": {
+      "schema": "LeaderboardEntry",
+      "description": "Stores strictly non-PII weekly and monthly global quiz leaderboard rankings"
+    },
+    "/authorizedStaff/{staffUid}": {
+      "schema": "AuthorizedTicketStaff",
+      "description": "Registry of Admin-authorized staff permitted to access, edit, update, and answer support tickets"
+    },
+    "/supportTickets/{ticketId}": {
+      "schema": "SupportTicket",
+      "description": "Support tickets submitted by users; access, editing, updating, and answering restricted to Admin and Authorized Staff"
+    },
+    "/supportTickets/{ticketId}/replies/{replyId}": {
+      "schema": "TicketReply",
+      "description": "Official answers and internal notes on support tickets written exclusively by Admin or Authorized Staff"
+    },
+    "/userNotifications/{notificationId}": {
+      "schema": "UserNotificationRecord",
+      "description": "Owner-scoped ticket status updates and answer notifications delivered exclusively to the ticket owner"
+    },
+    "/youtubeVideos/{videoId}": {
+      "schema": "YouTubeVideoRecord",
+      "description": "Stores AI-generated YouTube video links, metadata, and daily schedule records managed in the Admin Console"
+    }
+  }
+}

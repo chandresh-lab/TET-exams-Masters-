@@ -1,0 +1,6 @@
+{
+  "name": "TET MASTER - Teachers Eligibility Test",
+  "description": "UPTET, CTET, Super TET & UP TGT/PGT (2013-2026) bilingual mock tests with 6,650+ solved questions, AI teacher studio, PDF score cards, and govt job portals.",
+  "requestFramePermissions": ["microphone"],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

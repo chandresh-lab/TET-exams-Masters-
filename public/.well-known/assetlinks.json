@@ -1,0 +1,12 @@
+[
+  {
+    "relation": ["delegate_permission/common.handle_all_urls"],
+    "target": {
+      "namespace": "android_app",
+      "package_name": "com.aaravitsolutions.tetmaster",
+      "sha256_cert_fingerprints": [
+        "E0:3A:7E:65:2D:AE:39:FB:D4:FA:33:4A:9A:35:AF:D3:99:66:36:91:28:81:8C:69:9E:FF:A4:83:DB:6C:84:7A"
+      ]
+    }
+  }
+]

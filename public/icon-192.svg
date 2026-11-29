@@ -1,0 +1,17 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 192 192" width="192" height="192">
+  <defs>
+    <linearGradient id="bg192" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#0A1628" />
+      <stop offset="100%" stop-color="#142642" />
+    </linearGradient>
+    <linearGradient id="gold192" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#FFD400" />
+      <stop offset="100%" stop-color="#FFA000" />
+    </linearGradient>
+  </defs>
+  <rect width="192" height="192" rx="42" fill="url(#bg192)" stroke="#FFD400" stroke-width="5" />
+  <circle cx="96" cy="80" r="46" fill="url(#gold192)" />
+  <path d="M96 50 L105 73 L130 75 L111 90 L117 114 L96 100 L75 114 L81 90 L62 75 L87 73 Z" fill="#0A1628" />
+  <text x="96" y="152" font-family="Arial, sans-serif" font-weight="900" font-size="20" fill="#FFFFFF" text-anchor="middle" letter-spacing="1.5">TET MASTER</text>
+  <text x="96" y="170" font-family="Arial, sans-serif" font-weight="700" font-size="10" fill="#FFD400" text-anchor="middle" letter-spacing="1">UPTET + CTET</text>
+</svg>

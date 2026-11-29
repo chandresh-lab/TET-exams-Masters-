@@ -1,0 +1,668 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Global deny-by-default safety net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // Helper functions
+    function isValidId(id) {
+      return id is string && id.size() > 0 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isOwner(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+
+    function isAdmin() {
+      return isSignedIn() && (
+        exists(/databases/$(database)/documents/admins/$(request.auth.uid)) ||
+        (request.auth.token.email_verified == true && (
+          request.auth.token.email == 'admin@aaravitsolutions.com' ||
+          request.auth.token.email == 'aaravitssolutions@gmail.com'
+        ))
+      );
+    }
+
+    function isAuthorizedTicketStaff() {
+      return isSignedIn() &&
+        exists(/databases/$(database)/documents/authorizedStaff/$(request.auth.uid)) &&
+        get(/databases/$(database)/documents/authorizedStaff/$(request.auth.uid)).data.active == true &&
+        get(/databases/$(database)/documents/authorizedStaff/$(request.auth.uid)).data.canAccessAll == true;
+    }
+
+    function isAdminOrAuthorizedStaff() {
+      return isAdmin() || isAuthorizedTicketStaff();
+    }
+
+    function canStaffEditTicket() {
+      return isAdmin() || (
+        isAuthorizedTicketStaff() &&
+        get(/databases/$(database)/documents/authorizedStaff/$(request.auth.uid)).data.canEdit == true
+      );
+    }
+
+    function canStaffAnswerTicket() {
+      return isAdmin() || (
+        isAuthorizedTicketStaff() &&
+        get(/databases/$(database)/documents/authorizedStaff/$(request.auth.uid)).data.canAnswer == true
+      );
+    }
+
+    // Admins registry (restrict PII email reads to owner/admin)
+    match /admins/{adminUid} {
+      allow get: if isValidId(adminUid) && (isOwner(adminUid) || isAdmin());
+      allow list: if isAdmin();
+      allow create, update, delete: if isValidId(adminUid) && isAdmin();
+    }
+
+    // Candidates / User Profiles
+    match /users/{userId} {
+      allow get: if isValidId(userId) && (isOwner(userId) || isAdmin());
+      allow list: if isAdmin();
+      allow create: if isValidId(userId) && (
+        isAdmin() ||
+        (
+          isOwner(userId) &&
+          incoming().uid == request.auth.uid &&
+          incoming().role == 'candidate' &&
+          (!('plan' in incoming()) || incoming().plan == 'free') &&
+          !('planId' in incoming()) &&
+          !('planTitle' in incoming()) &&
+          !('planAssignedAt' in incoming())
+        )
+      );
+      allow update: if isValidId(userId) && (
+        isAdmin() ||
+        (
+          isOwner(userId) &&
+          incoming().uid == existing().uid &&
+          incoming().role == existing().role &&
+          (!('plan' in incoming()) || (('plan' in existing()) && incoming().plan == existing().plan) || (!('plan' in existing()) && incoming().plan == 'free')) &&
+          (!('planId' in incoming()) || (('planId' in existing()) && incoming().planId == existing().planId)) &&
+          (!('planTitle' in incoming()) || (('planTitle' in existing()) && incoming().planTitle == existing().planTitle)) &&
+          (!('planAssignedAt' in incoming()) || (('planAssignedAt' in existing()) && incoming().planAssignedAt == existing().planAssignedAt))
+        )
+      );
+      allow delete: if isValidId(userId) && (isOwner(userId) || isAdmin());
+    }
+
+    // Questions: Candidates have READ-ONLY access. ONLY ADMIN CAN EDIT, ADD OR DELETE.
+    match /questions/{questionId} {
+      allow read: if true;
+      allow create, update, delete: if isValidId(questionId) && isAdmin();
+    }
+
+    // Score Cards / Certificates (Owners can read/query/create and idempotently sync their own certificates)
+    match /scoreCards/{scoreCardId} {
+      allow get: if isValidId(scoreCardId) && ((isSignedIn() && existing().userId == request.auth.uid) || isAdmin());
+      allow list: if (isSignedIn() && resource.data.userId == request.auth.uid) || isAdmin();
+      allow create: if isValidId(scoreCardId) && isSignedIn() && incoming().userId == request.auth.uid;
+      allow update: if isValidId(scoreCardId) && (
+        isAdmin() ||
+        (isSignedIn() && existing().userId == request.auth.uid && incoming().userId == existing().userId && incoming().certificateId == existing().certificateId)
+      );
+      allow delete: if isValidId(scoreCardId) && isAdmin();
+    }
+
+    // Telemetry Records (Owners can read/query/create their own progress logs; Admins can read all)
+    match /telemetry/{telemetryId} {
+      allow get: if isValidId(telemetryId) && ((isSignedIn() && existing().userId == request.auth.uid) || isAdmin());
+      allow list: if (isSignedIn() && resource.data.userId == request.auth.uid) || isAdmin();
+      allow create: if isValidId(telemetryId) && ((isSignedIn() && incoming().userId == request.auth.uid) || isAdmin());
+      allow update, delete: if isValidId(telemetryId) && isAdmin();
+    }
+
+    function isValidPaymentRecord(data) {
+      return data.keys().hasAll([
+        'id', 'userId', 'transactionId', 'plan', 'amount', 'paymentMethod', 'status', 'createdAt'
+      ]) &&
+      data.keys().hasOnly([
+        'id', 'userId', 'userEmail', 'userName', 'plan', 'planId', 'amount',
+        'paymentMethod', 'transactionId', 'upiId', 'bankAccount', 'ifsc',
+        'bankName', 'branch', 'status', 'verifiedAt', 'createdAt'
+      ]) &&
+      isValidId(data.id) &&
+      data.userId is string && data.userId.size() > 0 && data.userId.size() <= 128 &&
+      (!('userEmail' in data) || (data.userEmail is string && data.userEmail.size() <= 120)) &&
+      (!('userName' in data) || (data.userName is string && data.userName.size() <= 100)) &&
+      data.plan in ['free', 'pro'] &&
+      (!('planId' in data) || (data.planId is string && data.planId.size() <= 40)) &&
+      data.amount is number && data.amount > 0 && data.amount <= 250000 &&
+      data.paymentMethod in ['upi', 'card_bank'] &&
+      data.transactionId is string && data.transactionId.size() >= 6 && data.transactionId.size() <= 64 &&
+      (!('upiId' in data) || (data.upiId is string && data.upiId.size() <= 120)) &&
+      (!('bankAccount' in data) || (data.bankAccount is string && data.bankAccount.size() <= 40)) &&
+      (!('ifsc' in data) || (data.ifsc is string && data.ifsc.size() <= 20)) &&
+      (!('bankName' in data) || (data.bankName is string && data.bankName.size() <= 100)) &&
+      (!('branch' in data) || (data.branch is string && data.branch.size() <= 80)) &&
+      data.status in ['authenticated', 'pending', 'failed'] &&
+      (!('verifiedAt' in data) || (data.verifiedAt is string && data.verifiedAt.size() <= 64)) &&
+      data.createdAt is string && data.createdAt.size() > 0 && data.createdAt.size() <= 64;
+    }
+
+    // Payments: Users can create validated own payment records and read/query their own; Admins have full access.
+    match /payments/{paymentId} {
+      allow get: if isValidId(paymentId) && ((isSignedIn() && existing().userId == request.auth.uid) || isAdmin());
+      allow list: if (isSignedIn() && resource.data.userId == request.auth.uid) || isAdmin();
+      allow create: if isValidId(paymentId) && isSignedIn() && isValidPaymentRecord(incoming()) &&
+        incoming().id == paymentId &&
+        incoming().userId == request.auth.uid &&
+        incoming().status in ['pending', 'authenticated'];
+      allow update, delete: if isValidId(paymentId) && isAdmin();
+    }
+
+    // Notifications: Candidates can read all broadcast study reminders and alerts; Admins can broadcast.
+    match /notifications/{notificationId} {
+      allow read: if true;
+      allow create, update, delete: if isValidId(notificationId) && isAdmin();
+    }
+
+    function isValidFcmToken(data) {
+      return data.keys().hasAll(['token', 'userId', 'platform', 'registeredAt', 'active']) &&
+        data.keys().hasOnly(['token', 'userId', 'platform', 'registeredAt', 'active']) &&
+        data.token is string && data.token.size() > 0 && data.token.size() <= 512 &&
+        data.userId is string && data.userId.size() > 0 && data.userId.size() <= 128 &&
+        data.platform in ['web', 'android'] &&
+        data.registeredAt is string && data.registeredAt.size() > 0 && data.registeredAt.size() <= 64 &&
+        data.active is bool;
+    }
+
+    // FCM Device Push Tokens (authenticated owner-scoped + validated schema)
+    match /fcmTokens/{tokenId} {
+      allow get: if isValidId(tokenId) && ((isSignedIn() && existing().userId == request.auth.uid) || isAdmin());
+      allow list: if isAdmin();
+      allow create: if isValidId(tokenId) && isSignedIn() && isValidFcmToken(incoming()) &&
+        (incoming().userId == request.auth.uid || isAdmin());
+      allow update: if isValidId(tokenId) && isSignedIn() && isValidFcmToken(incoming()) &&
+        (isAdmin() || (existing().userId == request.auth.uid && incoming().userId == existing().userId));
+      allow delete: if isValidId(tokenId) && ((isSignedIn() && existing().userId == request.auth.uid) || isAdmin());
+    }
+
+    function isValidBookmark(data) {
+      return data.keys().hasAll([
+        'id', 'userId', 'questionId', 'exam', 'year', 'paper', 'subject',
+        'questionHi', 'questionEn', 'optionsHi', 'optionsEn',
+        'correctOptionIndex', 'explanationHi', 'explanationEn', 'bookmarkedAt'
+      ]) &&
+      data.keys().hasOnly([
+        'id', 'userId', 'questionId', 'exam', 'year', 'paper', 'subject',
+        'difficulty', 'questionHi', 'questionEn', 'optionsHi', 'optionsEn',
+        'correctOptionIndex', 'explanationHi', 'explanationEn', 'bookmarkedAt'
+      ]) &&
+      isValidId(data.id) &&
+      data.userId is string && data.userId.size() > 0 && data.userId.size() <= 128 &&
+      data.questionId is string && data.questionId.size() > 0 && data.questionId.size() <= 128 &&
+      data.exam in ['UPTET', 'CTET', 'SUPER_TET_PRT', 'SUPER_TET_JUNIOR', 'TGT', 'PGT'] &&
+      data.year is number && data.year >= 2010 && data.year <= 2030 &&
+      data.paper in ['Paper 1', 'Paper 2'] &&
+      data.subject is string && data.subject.size() > 0 && data.subject.size() <= 40 &&
+      (!('difficulty' in data) || data.difficulty in ['easy', 'medium', 'hard']) &&
+      data.questionHi is string && data.questionHi.size() > 0 && data.questionHi.size() <= 2000 &&
+      data.questionEn is string && data.questionEn.size() > 0 && data.questionEn.size() <= 2000 &&
+      data.optionsHi is list && data.optionsHi.size() == 4 && data.optionsHi[0] is string &&
+      data.optionsEn is list && data.optionsEn.size() == 4 && data.optionsEn[0] is string &&
+      data.correctOptionIndex is number && data.correctOptionIndex >= 0 && data.correctOptionIndex <= 3 &&
+      data.explanationHi is string && data.explanationHi.size() <= 2500 &&
+      data.explanationEn is string && data.explanationEn.size() <= 2500 &&
+      data.bookmarkedAt is string && data.bookmarkedAt.size() > 0 && data.bookmarkedAt.size() <= 64;
+    }
+
+    // Bookmarked Questions (Strictly owner-scoped get/list/create/update/delete or Admin)
+    match /bookmarks/{bookmarkId} {
+      allow get: if isValidId(bookmarkId) && ((isSignedIn() && existing().userId == request.auth.uid) || isAdmin());
+      allow list: if (isSignedIn() && resource.data.userId == request.auth.uid) || isAdmin();
+      allow create: if isValidId(bookmarkId) && isSignedIn() && isValidBookmark(incoming()) && (incoming().userId == request.auth.uid || isAdmin());
+      allow update: if isValidId(bookmarkId) && isSignedIn() && isValidBookmark(incoming()) && (
+        isAdmin() ||
+        (existing().userId == request.auth.uid && incoming().userId == existing().userId && incoming().id == existing().id)
+      );
+      allow delete: if isValidId(bookmarkId) && ((isSignedIn() && existing().userId == request.auth.uid) || isAdmin());
+    }
+
+    function isValidMistake(data) {
+      return data.keys().hasAll([
+        'id', 'userId', 'questionId', 'exam', 'year', 'paper', 'subject',
+        'questionHi', 'questionEn', 'optionsHi', 'optionsEn',
+        'correctOptionIndex', 'explanationHi', 'explanationEn',
+        'bookmarkedAt', 'wrongCount', 'lastMissedAt'
+      ]) &&
+      data.keys().hasOnly([
+        'id', 'userId', 'questionId', 'exam', 'year', 'paper', 'subject',
+        'difficulty', 'questionHi', 'questionEn', 'optionsHi', 'optionsEn',
+        'correctOptionIndex', 'selectedOptionIndex', 'explanationHi', 'explanationEn',
+        'bookmarkedAt', 'wrongCount', 'lastMissedAt'
+      ]) &&
+      isValidId(data.id) &&
+      data.userId is string && data.userId.size() > 0 && data.userId.size() <= 128 &&
+      data.questionId is string && data.questionId.size() > 0 && data.questionId.size() <= 128 &&
+      data.exam in ['UPTET', 'CTET', 'SUPER_TET_PRT', 'SUPER_TET_JUNIOR', 'TGT', 'PGT'] &&
+      data.year is number && data.year >= 2010 && data.year <= 2030 &&
+      data.paper in ['Paper 1', 'Paper 2'] &&
+      data.subject is string && data.subject.size() > 0 && data.subject.size() <= 40 &&
+      (!('difficulty' in data) || data.difficulty in ['easy', 'medium', 'hard']) &&
+      data.questionHi is string && data.questionHi.size() > 0 && data.questionHi.size() <= 2000 &&
+      data.questionEn is string && data.questionEn.size() > 0 && data.questionEn.size() <= 2000 &&
+      data.optionsHi is list && data.optionsHi.size() == 4 &&
+      data.optionsHi[0] is string && data.optionsHi[0].size() <= 1000 &&
+      data.optionsHi[1] is string && data.optionsHi[1].size() <= 1000 &&
+      data.optionsHi[2] is string && data.optionsHi[2].size() <= 1000 &&
+      data.optionsHi[3] is string && data.optionsHi[3].size() <= 1000 &&
+      data.optionsEn is list && data.optionsEn.size() == 4 &&
+      data.optionsEn[0] is string && data.optionsEn[0].size() <= 1000 &&
+      data.optionsEn[1] is string && data.optionsEn[1].size() <= 1000 &&
+      data.optionsEn[2] is string && data.optionsEn[2].size() <= 1000 &&
+      data.optionsEn[3] is string && data.optionsEn[3].size() <= 1000 &&
+      data.correctOptionIndex is number && data.correctOptionIndex >= 0 && data.correctOptionIndex <= 3 &&
+      (!('selectedOptionIndex' in data) || (data.selectedOptionIndex is number && data.selectedOptionIndex >= 0 && data.selectedOptionIndex <= 3)) &&
+      data.explanationHi is string && data.explanationHi.size() <= 2500 &&
+      data.explanationEn is string && data.explanationEn.size() <= 2500 &&
+      data.bookmarkedAt is string && data.bookmarkedAt.size() > 0 && data.bookmarkedAt.size() <= 64 &&
+      data.wrongCount is number && data.wrongCount >= 1 && data.wrongCount <= 1000 &&
+      data.lastMissedAt is string && data.lastMissedAt.size() > 0 && data.lastMissedAt.size() <= 64;
+    }
+
+    // Mistake Notebook Records (Strictly owner-scoped get/list/create/update/delete or Admin)
+    match /mistakes/{mistakeId} {
+      allow get: if isValidId(mistakeId) && ((isSignedIn() && existing().userId == request.auth.uid) || isAdmin());
+      allow list: if (isSignedIn() && resource.data.userId == request.auth.uid) || isAdmin();
+      allow create: if isValidId(mistakeId) && isSignedIn() && isValidMistake(incoming()) &&
+        incoming().id == mistakeId && (incoming().userId == request.auth.uid || isAdmin());
+      allow update: if isValidId(mistakeId) && isSignedIn() && isValidMistake(incoming()) && (
+        isAdmin() ||
+        (
+          existing().userId == request.auth.uid &&
+          incoming().id == existing().id &&
+          incoming().userId == existing().userId &&
+          incoming().questionId == existing().questionId &&
+          incoming().bookmarkedAt == existing().bookmarkedAt &&
+          (
+            incoming().diff(existing()).affectedKeys().hasOnly(['selectedOptionIndex', 'wrongCount', 'lastMissedAt']) ||
+            incoming().diff(existing()).affectedKeys().hasOnly([
+              'exam', 'year', 'paper', 'subject', 'difficulty',
+              'questionHi', 'questionEn', 'optionsHi', 'optionsEn',
+              'correctOptionIndex', 'selectedOptionIndex', 'explanationHi', 'explanationEn',
+              'wrongCount', 'lastMissedAt'
+            ])
+          )
+        )
+      );
+      allow delete: if isValidId(mistakeId) && ((isSignedIn() && existing().userId == request.auth.uid) || isAdmin());
+    }
+
+    function isValidUniqueIdentity(data) {
+      return data.keys().hasAll(['kind', 'uid', 'createdAt']) &&
+        data.keys().hasOnly(['kind', 'uid', 'createdAt']) &&
+        data.kind in ['email', 'mobile'] &&
+        data.uid is string && data.uid.size() > 0 && data.uid.size() <= 128 &&
+        data.createdAt is string && data.createdAt.size() > 0 && data.createdAt.size() <= 64;
+    }
+
+    // Non-PII SHA-256 Uniqueness Registry (Email ID & Mobile Number Integrity Lock)
+    match /uniqueIdentities/{identityId} {
+      allow get: if isValidId(identityId) && isSignedIn();
+      allow list: if false;
+      allow create: if isValidId(identityId) && isSignedIn() && isValidUniqueIdentity(incoming()) && (incoming().uid == request.auth.uid || isAdmin());
+      allow update: if false;
+      allow delete: if isValidId(identityId) && ((isSignedIn() && existing().uid == request.auth.uid) || isAdmin());
+    }
+
+    function isValidPaymentSettings(data) {
+      return data.keys().hasAll([
+        'id', 'merchantName', 'upiId', 'accountHolderName', 'bankAccount',
+        'ifsc', 'bankName', 'branch', 'supportEmail',
+        'enableUpi', 'enableBankTransfer', 'plans', 'updatedAt'
+      ]) &&
+      data.keys().hasOnly([
+        'id', 'merchantName', 'upiId', 'accountHolderName', 'bankAccount',
+        'ifsc', 'bankName', 'branch', 'supportEmail',
+        'enableUpi', 'enableBankTransfer', 'plans', 'updatedAt', 'updatedBy'
+      ]) &&
+      isValidId(data.id) &&
+      data.merchantName is string && data.merchantName.size() > 0 && data.merchantName.size() <= 80 &&
+      data.upiId is string && data.upiId.size() > 0 && data.upiId.size() <= 120 &&
+      data.accountHolderName is string && data.accountHolderName.size() > 0 && data.accountHolderName.size() <= 100 &&
+      data.bankAccount is string && data.bankAccount.size() > 0 && data.bankAccount.size() <= 40 &&
+      data.ifsc is string && data.ifsc.size() > 0 && data.ifsc.size() <= 20 &&
+      data.bankName is string && data.bankName.size() > 0 && data.bankName.size() <= 100 &&
+      data.branch is string && data.branch.size() > 0 && data.branch.size() <= 80 &&
+      data.supportEmail is string && data.supportEmail.size() > 0 && data.supportEmail.size() <= 120 &&
+      data.enableUpi is bool &&
+      data.enableBankTransfer is bool &&
+      (data.enableUpi == true || data.enableBankTransfer == true) &&
+      data.plans is list && data.plans.size() >= 1 && data.plans.size() <= 6 && data.plans[0] is map &&
+      data.updatedAt is string && data.updatedAt.size() > 0 && data.updatedAt.size() <= 64 &&
+      (!('updatedBy' in data) || (data.updatedBy is string && data.updatedBy.size() <= 120));
+    }
+
+    // Platform Payment & Pricing Settings (Public single-doc get for checkout display; Admin-only writes)
+    match /appSettings/{settingId} {
+      allow get: if isValidId(settingId);
+      allow list: if isAdmin();
+      allow create: if isValidId(settingId) && isAdmin() && isValidPaymentSettings(incoming());
+      allow update: if isValidId(settingId) && isAdmin() && isValidPaymentSettings(incoming()) && incoming().id == existing().id;
+      allow delete: if isValidId(settingId) && isAdmin();
+    }
+
+    function isValidLeaderboardEntry(data) {
+      return data.keys().hasAll([
+        'id', 'userId', 'displayName', 'periodType', 'periodKey', 'exam',
+        'totalMarks', 'totalQuestions', 'testsCompleted', 'qualifiedCount',
+        'bestPercentage', 'avgPercentage', 'scorePoints', 'updatedAt'
+      ]) &&
+      data.keys().hasOnly([
+        'id', 'userId', 'displayName', 'photoUrl', 'district', 'qualification',
+        'periodType', 'periodKey', 'exam', 'totalMarks', 'totalQuestions',
+        'testsCompleted', 'qualifiedCount', 'bestPercentage', 'avgPercentage',
+        'scorePoints', 'updatedAt'
+      ]) &&
+      isValidId(data.id) &&
+      data.userId is string && data.userId.size() > 0 && data.userId.size() <= 128 &&
+      data.displayName is string && data.displayName.size() > 0 && data.displayName.size() <= 80 &&
+      (!('photoUrl' in data) || (data.photoUrl is string && data.photoUrl.size() <= 1024)) &&
+      (!('district' in data) || (data.district is string && data.district.size() <= 60)) &&
+      (!('qualification' in data) || data.qualification in ['B.Ed', 'D.El.Ed', 'B.T.C', 'Other']) &&
+      data.periodType in ['weekly', 'monthly'] &&
+      data.periodKey is string && data.periodKey.size() > 0 && data.periodKey.size() <= 20 &&
+      data.exam in ['ALL', 'UPTET', 'CTET', 'SUPER_TET_PRT', 'SUPER_TET_JUNIOR', 'TGT', 'PGT'] &&
+      data.totalMarks is number && data.totalMarks >= 0 && data.totalMarks <= 1000000 &&
+      data.totalQuestions is number && data.totalQuestions >= 0 && data.totalQuestions <= 1000000 &&
+      data.testsCompleted is number && data.testsCompleted >= 1 && data.testsCompleted <= 10000 &&
+      data.qualifiedCount is number && data.qualifiedCount >= 0 && data.qualifiedCount <= 10000 &&
+      data.bestPercentage is number && data.bestPercentage >= 0 && data.bestPercentage <= 100 &&
+      data.avgPercentage is number && data.avgPercentage >= 0 && data.avgPercentage <= 100 &&
+      data.scorePoints is number && data.scorePoints >= 0 && data.scorePoints <= 2000000 &&
+      data.updatedAt is string && data.updatedAt.size() > 0 && data.updatedAt.size() <= 64;
+    }
+
+    // Weekly & Monthly Global Leaderboard (Strictly non-PII public rankings; owner-validated writes)
+    match /leaderboard/{entryId} {
+      allow get, list: if true;
+      allow create: if isValidId(entryId) && isSignedIn() && isValidLeaderboardEntry(incoming()) &&
+        incoming().id == entryId && (incoming().userId == request.auth.uid || isAdmin());
+      allow update: if isValidId(entryId) && isSignedIn() && isValidLeaderboardEntry(incoming()) &&
+        incoming().id == existing().id &&
+        incoming().userId == existing().userId &&
+        incoming().periodType == existing().periodType &&
+        incoming().periodKey == existing().periodKey &&
+        incoming().exam == existing().exam &&
+        (existing().userId == request.auth.uid || isAdmin());
+      allow delete: if isValidId(entryId) && isAdmin();
+    }
+
+    function isValidAuthorizedStaff(data) {
+      return data.keys().hasAll([
+        'uid', 'email', 'fullName', 'designation',
+        'canAccessAll', 'canEdit', 'canAnswer', 'active',
+        'grantedBy', 'grantedAt', 'updatedAt'
+      ]) &&
+      data.keys().hasOnly([
+        'uid', 'email', 'mobile', 'fullName', 'designation',
+        'canAccessAll', 'canEdit', 'canAnswer', 'active',
+        'grantedBy', 'grantedAt', 'updatedAt'
+      ]) &&
+      isValidId(data.uid) &&
+      data.email is string && data.email.size() > 0 && data.email.size() <= 120 &&
+      (!('mobile' in data) || (data.mobile is string && data.mobile.size() <= 20)) &&
+      data.fullName is string && data.fullName.size() > 0 && data.fullName.size() <= 100 &&
+      data.designation is string && data.designation.size() > 0 && data.designation.size() <= 80 &&
+      data.canAccessAll is bool &&
+      data.canEdit is bool &&
+      data.canAnswer is bool &&
+      data.active is bool &&
+      data.grantedBy is string && data.grantedBy.size() > 0 && data.grantedBy.size() <= 120 &&
+      data.grantedAt is string && data.grantedAt.size() > 0 && data.grantedAt.size() <= 64 &&
+      data.updatedAt is string && data.updatedAt.size() > 0 && data.updatedAt.size() <= 64;
+    }
+
+    // Authorized Ticket Staff Registry (Only Admin can manage; staff can verify own status)
+    match /authorizedStaff/{staffUid} {
+      allow get: if isValidId(staffUid) && (isOwner(staffUid) || isAdmin());
+      allow list: if isAdmin();
+      allow create, update: if isValidId(staffUid) && isAdmin() && isValidAuthorizedStaff(incoming()) && incoming().uid == staffUid;
+      allow delete: if isValidId(staffUid) && isAdmin();
+    }
+
+    function isValidSupportTicket(data) {
+      return data.keys().hasAll([
+        'id', 'ticketNumber', 'userId', 'requesterName', 'requesterEmail',
+        'subject', 'description', 'category', 'priority', 'status', 'source',
+        'createdAt', 'updatedAt'
+      ]) &&
+      data.keys().hasOnly([
+        'id', 'ticketNumber', 'userId', 'requesterName', 'requesterEmail', 'requesterMobile',
+        'subject', 'description', 'category', 'priority',
+        'userSelectedCategory', 'userSelectedPriority',
+        'aiClassification', 'aiClassificationStatus', 'aiClassificationError',
+        'attachments', 'paymentVerification',
+        'status', 'source', 'relatedExam',
+        'assignedToUid', 'assignedToName', 'assignedToEmail',
+        'resolutionSummary', 'officialAnswer', 'officialResources', 'lastNotificationStatus',
+        'replies', 'createdAt', 'updatedAt', 'resolvedAt', 'lastRepliedBy', 'lastRepliedAt'
+      ]) &&
+      isValidId(data.id) &&
+      data.ticketNumber is string && data.ticketNumber.size() > 0 && data.ticketNumber.size() <= 40 &&
+      data.userId is string && data.userId.size() > 0 && data.userId.size() <= 128 &&
+      data.requesterName is string && data.requesterName.size() > 0 && data.requesterName.size() <= 100 &&
+      data.requesterEmail is string && data.requesterEmail.size() > 0 && data.requesterEmail.size() <= 120 &&
+      (!('requesterMobile' in data) || (data.requesterMobile is string && data.requesterMobile.size() <= 25)) &&
+      data.subject is string && data.subject.size() > 0 && data.subject.size() <= 160 &&
+      data.description is string && data.description.size() > 0 && data.description.size() <= 4000 &&
+      data.category in ['exam_doubt', 'payment_pro', 'technical_bug', 'account_otp', 'feedback', 'other'] &&
+      data.priority in ['low', 'medium', 'high', 'urgent'] &&
+      (!('userSelectedCategory' in data) || data.userSelectedCategory in ['exam_doubt', 'payment_pro', 'technical_bug', 'account_otp', 'feedback', 'other']) &&
+      (!('userSelectedPriority' in data) || data.userSelectedPriority in ['low', 'medium', 'high', 'urgent']) &&
+      (!('aiClassification' in data) || data.aiClassification is map) &&
+      (!('aiClassificationStatus' in data) || data.aiClassificationStatus in ['classified', 'unavailable', 'failed']) &&
+      (!('aiClassificationError' in data) || (data.aiClassificationError is string && data.aiClassificationError.size() <= 300)) &&
+      (!('attachments' in data) || (
+        data.attachments is list &&
+        data.attachments.size() <= 4 &&
+        (data.attachments.size() == 0 || data.attachments[0] is map)
+      )) &&
+      (!('paymentVerification' in data) || data.paymentVerification is map) &&
+      data.status in ['open', 'in_progress', 'waiting_user', 'resolved', 'closed'] &&
+      data.source in ['ticket_portal', 'contact_form'] &&
+      (!('relatedExam' in data) || (data.relatedExam is string && data.relatedExam.size() <= 60)) &&
+      (!('assignedToUid' in data) || (data.assignedToUid is string && data.assignedToUid.size() <= 128)) &&
+      (!('assignedToName' in data) || (data.assignedToName is string && data.assignedToName.size() <= 100)) &&
+      (!('assignedToEmail' in data) || (data.assignedToEmail is string && data.assignedToEmail.size() <= 120)) &&
+      (!('resolutionSummary' in data) || (data.resolutionSummary is string && data.resolutionSummary.size() <= 2000)) &&
+      (!('officialAnswer' in data) || (data.officialAnswer is string && data.officialAnswer.size() <= 4000)) &&
+      (!('officialResources' in data) || (
+        data.officialResources is list &&
+        data.officialResources.size() <= 10 &&
+        (data.officialResources.size() == 0 || data.officialResources[0] is map)
+      )) &&
+      (!('lastNotificationStatus' in data) || data.lastNotificationStatus is map) &&
+      (!('replies' in data) || (data.replies is list && data.replies.size() <= 100)) &&
+      data.createdAt is string && data.createdAt.size() > 0 && data.createdAt.size() <= 64 &&
+      data.updatedAt is string && data.updatedAt.size() > 0 && data.updatedAt.size() <= 64 &&
+      (!('resolvedAt' in data) || (data.resolvedAt is string && data.resolvedAt.size() <= 64)) &&
+      (!('lastRepliedBy' in data) || (data.lastRepliedBy is string && data.lastRepliedBy.size() <= 120)) &&
+      (!('lastRepliedAt' in data) || (data.lastRepliedAt is string && data.lastRepliedAt.size() <= 64));
+    }
+
+    function isValidTicketReply(data) {
+      return data.keys().hasAll([
+        'id', 'ticketId', 'authorUid', 'authorName', 'authorRole',
+        'message', 'isInternalNote', 'createdAt'
+      ]) &&
+      data.keys().hasOnly([
+        'id', 'ticketId', 'authorUid', 'authorName', 'authorRole',
+        'authorDesignation', 'message', 'isInternalNote',
+        'isAiAssisted', 'aiModel',
+        'resources', 'notificationDispatch', 'createdAt'
+      ]) &&
+      isValidId(data.id) &&
+      isValidId(data.ticketId) &&
+      data.authorUid is string && data.authorUid.size() > 0 && data.authorUid.size() <= 128 &&
+      data.authorName is string && data.authorName.size() > 0 && data.authorName.size() <= 100 &&
+      data.authorRole in ['admin', 'authorized_staff'] &&
+      (!('authorDesignation' in data) || (data.authorDesignation is string && data.authorDesignation.size() <= 80)) &&
+      data.message is string && data.message.size() > 0 && data.message.size() <= 4000 &&
+      data.isInternalNote is bool &&
+      (!('isAiAssisted' in data) || data.isAiAssisted is bool) &&
+      (!('aiModel' in data) || (data.aiModel is string && data.aiModel.size() <= 64)) &&
+      (!('resources' in data) || (
+        data.resources is list &&
+        data.resources.size() <= 10 &&
+        (data.resources.size() == 0 || data.resources[0] is map)
+      )) &&
+      (!('notificationDispatch' in data) || data.notificationDispatch is map) &&
+      data.createdAt is string && data.createdAt.size() > 0 && data.createdAt.size() <= 64;
+    }
+
+    // Support Tickets: Users can submit tickets; ONLY Admin & Authorized Staff can access, edit, update, or answer.
+    match /supportTickets/{ticketId} {
+      allow get: if isValidId(ticketId) && isAdminOrAuthorizedStaff();
+      allow list: if isAdminOrAuthorizedStaff();
+      allow create: if isValidId(ticketId) && isSignedIn() && isValidSupportTicket(incoming()) &&
+        incoming().id == ticketId &&
+        incoming().userId == request.auth.uid &&
+        incoming().status == 'open' &&
+        (!('assignedToUid' in incoming()) || incoming().assignedToUid == '') &&
+        (!('officialAnswer' in incoming()) || incoming().officialAnswer == '') &&
+        (!('resolutionSummary' in incoming()) || incoming().resolutionSummary == '') &&
+        (!('paymentVerification' in incoming()) || incoming().paymentVerification.status == 'pending_verification');
+      allow update: if isValidId(ticketId) && canStaffEditTicket() && isValidSupportTicket(incoming()) &&
+        incoming().id == existing().id &&
+        incoming().userId == existing().userId &&
+        incoming().createdAt == existing().createdAt &&
+        (!('paymentVerification' in existing()) ||
+          existing().paymentVerification.status != 'verified' ||
+          ('paymentVerification' in incoming() && incoming().paymentVerification == existing().paymentVerification)) &&
+        (incoming().get('paymentVerification', null) == existing().get('paymentVerification', null) || isAdmin());
+      allow delete: if isValidId(ticketId) && isAdmin();
+
+      match /replies/{replyId} {
+        allow get: if isValidId(ticketId) && isValidId(replyId) && isAdminOrAuthorizedStaff();
+        allow list: if isValidId(ticketId) && isAdminOrAuthorizedStaff();
+        allow create: if isValidId(ticketId) && isValidId(replyId) && canStaffAnswerTicket() &&
+          isValidTicketReply(incoming()) &&
+          incoming().id == replyId &&
+          incoming().ticketId == ticketId &&
+          incoming().authorUid == request.auth.uid;
+        allow update: if isValidId(ticketId) && isValidId(replyId) && canStaffAnswerTicket() &&
+          isValidTicketReply(incoming()) &&
+          incoming().id == existing().id &&
+          incoming().ticketId == existing().ticketId;
+        allow delete: if isValidId(ticketId) && isValidId(replyId) && isAdmin();
+      }
+    }
+
+    function isValidUserNotification(data) {
+      return data.keys().hasAll([
+        'id', 'userId', 'type', 'ticketId', 'ticketNumber', 'ticketStatus',
+        'titleHi', 'titleEn', 'messageHi', 'messageEn', 'timestamp', 'read'
+      ]) &&
+      data.keys().hasOnly([
+        'id', 'userId', 'type', 'ticketId', 'ticketNumber', 'ticketStatus',
+        'titleHi', 'titleEn', 'messageHi', 'messageEn', 'resources',
+        'actionUrl', 'timestamp', 'read'
+      ]) &&
+      isValidId(data.id) &&
+      data.userId is string && data.userId.size() > 0 && data.userId.size() <= 128 &&
+      data.type == 'ticket_update' &&
+      data.ticketId is string && data.ticketId.size() > 0 && data.ticketId.size() <= 128 &&
+      data.ticketNumber is string && data.ticketNumber.size() > 0 && data.ticketNumber.size() <= 40 &&
+      data.ticketStatus in ['open', 'in_progress', 'waiting_user', 'resolved', 'closed'] &&
+      data.titleHi is string && data.titleHi.size() > 0 && data.titleHi.size() <= 200 &&
+      data.titleEn is string && data.titleEn.size() > 0 && data.titleEn.size() <= 200 &&
+      data.messageHi is string && data.messageHi.size() > 0 && data.messageHi.size() <= 1000 &&
+      data.messageEn is string && data.messageEn.size() > 0 && data.messageEn.size() <= 1000 &&
+      (!('resources' in data) || (
+        data.resources is list &&
+        data.resources.size() <= 10 &&
+        (data.resources.size() == 0 || data.resources[0] is map)
+      )) &&
+      (!('actionUrl' in data) || (data.actionUrl is string && data.actionUrl.size() <= 512)) &&
+      data.timestamp is string && data.timestamp.size() > 0 && data.timestamp.size() <= 64 &&
+      data.read is bool;
+    }
+
+    // Owner-scoped Ticket Status & Response Push Notifications
+    match /userNotifications/{notificationId} {
+      allow get: if isValidId(notificationId) && ((isSignedIn() && existing().userId == request.auth.uid) || isAdminOrAuthorizedStaff());
+      allow list: if (isSignedIn() && resource.data.userId == request.auth.uid) || isAdminOrAuthorizedStaff();
+      allow create: if isValidId(notificationId) && isAdminOrAuthorizedStaff() && isValidUserNotification(incoming()) && incoming().id == notificationId;
+      allow update: if isValidId(notificationId) && isValidUserNotification(incoming()) &&
+        incoming().id == existing().id &&
+        incoming().userId == existing().userId && (
+          isAdminOrAuthorizedStaff() ||
+          (isSignedIn() && existing().userId == request.auth.uid && incoming().diff(existing()).affectedKeys().hasOnly(['read']))
+        );
+      allow delete: if isValidId(notificationId) && ((isSignedIn() && existing().userId == request.auth.uid) || isAdmin());
+    }
+
+    function isValidYouTubeVideo(data) {
+      return data.keys().hasAll([
+        'id', 'title', 'topic', 'language', 'aspectRatio', 'status', 'privacyStatus', 'createdAt', 'updatedAt'
+      ]) &&
+      data.keys().hasOnly([
+        'id', 'youtubeVideoId', 'youtubeUrl', 'shortUrl', 'channelId', 'channelTitle',
+        'title', 'description', 'tags', 'topic', 'prompt', 'language', 'aspectRatio',
+        'durationSec', 'visualStyle', 'status', 'privacyStatus', 'isExampleVideo',
+        'isAutoDaily', 'scheduleDateKey', 'slotIndex', 'scheduledSlotLabel',
+        'thumbnailUrl', 'viewCount', 'likeCount', 'errorMessage', 'notes',
+        'publishedAt', 'createdAt', 'updatedAt', 'createdBy'
+      ]) &&
+      isValidId(data.id) &&
+      (!('youtubeVideoId' in data) || (data.youtubeVideoId is string && data.youtubeVideoId.size() <= 40)) &&
+      (!('youtubeUrl' in data) || (data.youtubeUrl is string && data.youtubeUrl.size() <= 300)) &&
+      (!('shortUrl' in data) || (data.shortUrl is string && data.shortUrl.size() <= 120)) &&
+      (!('channelId' in data) || (data.channelId is string && data.channelId.size() <= 80)) &&
+      (!('channelTitle' in data) || (data.channelTitle is string && data.channelTitle.size() <= 120)) &&
+      data.title is string && data.title.size() > 0 && data.title.size() <= 100 &&
+      (!('description' in data) || (data.description is string && data.description.size() <= 4500)) &&
+      (!('tags' in data) || (data.tags is list && data.tags.size() <= 20 && (data.tags.size() == 0 || data.tags[0] is string))) &&
+      data.topic is string && data.topic.size() > 0 && data.topic.size() <= 40 &&
+      (!('prompt' in data) || (data.prompt is string && data.prompt.size() <= 1000)) &&
+      data.language in ['hi', 'en'] &&
+      data.aspectRatio in ['16:9', '9:16'] &&
+      (!('durationSec' in data) || (data.durationSec is number && data.durationSec >= 5 && data.durationSec <= 180)) &&
+      (!('visualStyle' in data) || data.visualStyle in ['cartoon-teacher', 'sketchbook', 'diagram-pro']) &&
+      data.status in ['published', 'scheduled', 'draft_ready', 'failed'] &&
+      data.privacyStatus in ['public', 'unlisted', 'private'] &&
+      (!('isExampleVideo' in data) || data.isExampleVideo is bool) &&
+      (!('isAutoDaily' in data) || data.isAutoDaily is bool) &&
+      (!('scheduleDateKey' in data) || (data.scheduleDateKey is string && data.scheduleDateKey.size() <= 20)) &&
+      (!('slotIndex' in data) || (data.slotIndex is number && data.slotIndex >= 1 && data.slotIndex <= 10)) &&
+      (!('scheduledSlotLabel' in data) || (data.scheduledSlotLabel is string && data.scheduledSlotLabel.size() <= 40)) &&
+      (!('thumbnailUrl' in data) || (data.thumbnailUrl is string && data.thumbnailUrl.size() <= 500)) &&
+      (!('viewCount' in data) || (data.viewCount is number && data.viewCount >= 0)) &&
+      (!('likeCount' in data) || (data.likeCount is number && data.likeCount >= 0)) &&
+      (!('errorMessage' in data) || (data.errorMessage is string && data.errorMessage.size() <= 400)) &&
+      (!('notes' in data) || (data.notes is string && data.notes.size() <= 1000)) &&
+      (!('publishedAt' in data) || (data.publishedAt is string && data.publishedAt.size() <= 64)) &&
+      data.createdAt is string && data.createdAt.size() > 0 && data.createdAt.size() <= 64 &&
+      data.updatedAt is string && data.updatedAt.size() > 0 && data.updatedAt.size() <= 64 &&
+      (!('createdBy' in data) || (data.createdBy is string && data.createdBy.size() <= 120));
+    }
+
+    // YouTube AI Video Vault & Daily Automation Records
+    match /youtubeVideos/{videoId} {
+      allow get: if isValidId(videoId) && (isAdmin() || (existing().status == 'published' && existing().privacyStatus == 'public'));
+      allow list: if isAdmin() || (resource.data.status == 'published' && resource.data.privacyStatus == 'public');
+      allow create: if isValidId(videoId) && isAdmin() && isValidYouTubeVideo(incoming()) && incoming().id == videoId;
+      allow update: if isValidId(videoId) && isAdmin() && isValidYouTubeVideo(incoming()) &&
+        incoming().id == existing().id && incoming().createdAt == existing().createdAt;
+      allow delete: if isValidId(videoId) && isAdmin();
+    }
+  }
+}

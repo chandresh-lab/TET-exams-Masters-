@@ -1,0 +1,29 @@
+{
+  "packageId": "com.aaravitsolutions.tetmaster",
+  "host": "tetmaster.web.app",
+  "name": "TET MASTER - Teachers Eligibility Test",
+  "launcherName": "TET MASTER",
+  "themeColor": "#0A1628",
+  "navigationColor": "#0A1628",
+  "backgroundColor": "#0A1628",
+  "enableNotifications": true,
+  "startUrl": "/",
+  "iconUrl": "/pwa-512x512.png",
+  "appVersionCode": 101,
+  "appVersionName": "1.0.1",
+  "minSdkVersion": 24,
+  "targetSdkVersion": 34,
+  "features": [
+    "fcm_push_notifications",
+    "daily_study_reminders",
+    "bilingual_uptet_ctet"
+  ],
+  "fcmSenderId": "28960388192",
+  "signingKey": {
+    "alias": "tetmaster-release",
+    "validityYears": 25
+  },
+  "generator": "TET MASTER Native APK & Play Store Builder",
+  "contactEmail": "76076ck@gmail.com",
+  "contactPhone": "+917607640067"
+}

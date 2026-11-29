@@ -1,0 +1,10 @@
+User-agent: *
+Allow: /
+Disallow: /admin
+Disallow: /admin/
+Disallow: /api
+Disallow: /api/
+Disallow: /downloads/
+Disallow: /quiz
+
+Sitemap: https://ais-pre-3qt67sywo6uanclwpf7hx6-441609729142.asia-northeast1.run.app/sitemap.xml

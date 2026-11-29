@@ -1,0 +1,13 @@
+services:
+  - type: web
+    name: tet-master-web
+    runtime: node
+    plan: free
+    buildCommand: npm install && npm run build
+    startCommand: npm start
+    healthCheckPath: /api/publish/readiness
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: VITE_FREE_STANDALONE_MODE
+        value: "true"
